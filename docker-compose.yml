@@ -1,0 +1,27 @@
+services:
+  family-travel-app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      - NODE_ENV=production
+      - PORT=8080
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - DATABASE_PATH=/app/data/family_travel.db
+      - OTEL_SERVICE_NAME=family-travel-app
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+    volumes:
+      - family_travel_data:/app/data
+    depends_on:
+      - jaeger
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    ports:
+      - "16686:16686" # Jaeger UI
+      - "4318:4318"   # OTLP HTTP trace receiver
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+
+volumes:
+  family_travel_data:

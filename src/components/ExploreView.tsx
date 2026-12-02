@@ -14,10 +14,11 @@ import {
   BabyStop,
   CALM_LABELS,
   CATEGORY_META,
-  CreateStopInput,
+  ChecklistItem,
   QUICK_FILTER_AMENITIES,
   STOP_CATEGORIES,
   StopCategory,
+  TripPlan,
 } from '../types';
 import {AiFindCareSheet} from './AiFindCareSheet';
 import {AmenityIcon, CategoryIcon} from './CategoryIcon';
@@ -45,7 +46,7 @@ export function ExploreView({
   plannedStopOrderMap,
   onToggleTripStop,
   onAddParentTip,
-  onCreateStop,
+  onApprovalApplied,
 }: {
   readonly availableCities: readonly string[];
   readonly selectedCity: string;
@@ -77,7 +78,11 @@ export function ExploreView({
     note: string,
     verifiedClean: boolean,
   ) => void;
-  readonly onCreateStop: (input: CreateStopInput) => BabyStop;
+  readonly onApprovalApplied: (snapshot: {
+    readonly stops: readonly BabyStop[];
+    readonly plan: TripPlan;
+    readonly checklist: readonly ChecklistItem[];
+  }) => void;
 }) {
   const [aiOpen, setAiOpen] = useState(false);
 
@@ -109,7 +114,7 @@ export function ExploreView({
           className="h-11 px-4 rounded-full bg-[#2a6b62] text-white text-sm font-semibold inline-flex items-center gap-2 shadow-xs hover:bg-[#225850] cursor-pointer"
         >
           <Sparkles className="w-4 h-4" />
-          Find Anywhere (Gemini + Maps)
+          AI Care Concierge
         </button>
       </header>
 
@@ -440,7 +445,7 @@ export function ExploreView({
         open={aiOpen}
         defaultCity={selectedCity || availableCities[0] || 'San Francisco'}
         onClose={() => setAiOpen(false)}
-        onSavePlace={onCreateStop}
+        onApprovalApplied={onApprovalApplied}
       />
     </div>
   );

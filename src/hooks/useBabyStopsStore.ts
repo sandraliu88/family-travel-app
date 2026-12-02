@@ -5,6 +5,7 @@ import {
   INITIAL_STOPS,
   INITIAL_TRIP_PLAN,
 } from '../data/seedData';
+import {apiClient} from '../services/apiClient';
 import {
   Amenity,
   BabyStop,
@@ -16,64 +17,26 @@ import {
   TripPlan,
 } from '../types';
 
-const STORAGE_KEY = 'baby_stops_aistudio_v1';
-
-interface PersistedState {
-  readonly stops: readonly BabyStop[];
-  readonly tripPlan: TripPlan;
-  readonly checklist: readonly ChecklistItem[];
-}
-
-function loadInitialState(): PersistedState {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      return {
-        stops: INITIAL_STOPS,
-        tripPlan: INITIAL_TRIP_PLAN,
-        checklist: INITIAL_CHECKLIST,
-      };
-    }
-    const parsed = JSON.parse(raw) as Partial<PersistedState>;
-    return {
-      stops:
-        Array.isArray(parsed.stops) && parsed.stops.length > 0
-          ? parsed.stops
-          : INITIAL_STOPS,
-      tripPlan: parsed.tripPlan ?? INITIAL_TRIP_PLAN,
-      checklist:
-        Array.isArray(parsed.checklist) && parsed.checklist.length > 0
-          ? parsed.checklist
-          : INITIAL_CHECKLIST,
-    };
-  } catch {
-    return {
-      stops: INITIAL_STOPS,
-      tripPlan: INITIAL_TRIP_PLAN,
-      checklist: INITIAL_CHECKLIST,
-    };
-  }
-}
-
-function makeId(prefix: string): string {
-  return `${prefix}-${Date.now().toString(36)}-${Math.random()
-    .toString(36)
-    .slice(2, 7)}`;
-}
-
 const URGENT_CARE_AMENITIES: ReadonlySet<Amenity> = new Set([
   'nursing_room',
   'changing_table',
 ]);
 
-export function useBabyStopsStore() {
-  const [initial] = useState<PersistedState>(() => loadInitialState());
+function makeLocalId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random()
+    .toString(36)
+    .slice(2, 6)}`;
+}
 
-  const [stops, setStops] = useState<readonly BabyStop[]>(initial.stops);
-  const [tripPlan, setTripPlan] = useState<TripPlan>(initial.tripPlan);
-  const [checklist, setChecklist] = useState<readonly ChecklistItem[]>(
-    initial.checklist,
-  );
+/**
+ * Backend-synced React store communicating with the persistent SQLite Express
+ * API (with graceful local fallback if the API server is temporarily offline).
+ */
+export function useBabyStopsStore() {
+  const [stops, setStops] = useState<readonly BabyStop[]>(INITIAL_STOPS);
+  const [tripPlan, setTripPlan] = useState<TripPlan>(INITIAL_TRIP_PLAN);
+  const [checklist, setChecklist] =
+    useState<readonly ChecklistItem[]>(INITIAL_CHECKLIST);
 
   const [selectedCity, setSelectedCity] = useState<string>('San Francisco');
   const [selectedCategory, setSelectedCategory] = useState<
@@ -86,14 +49,24 @@ export function useBabyStopsStore() {
   const [urgentCareOnly, setUrgentCareOnly] = useState<boolean>(false);
   const [selectedStopId, setSelectedStopId] = useState<string | null>(null);
 
-  useEffect(() => {
+  const syncAllFromBackend = useCallback(async () => {
     try {
-      const payload: PersistedState = {stops, tripPlan, checklist};
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      const [stopsRes, planRes, checklistRes] = await Promise.all([
+        apiClient.listStops(),
+        apiClient.getTripPlan(),
+        apiClient.listChecklist(),
+      ]);
+      setStops(stopsRes.stops);
+      setTripPlan(planRes);
+      setChecklist(checklistRes);
     } catch {
-      // Ignore storage quota errors in restricted browsing modes.
+      // Keep curated defaults if backend is not yet started.
     }
-  }, [stops, tripPlan, checklist]);
+  }, []);
+
+  useEffect(() => {
+    void syncAllFromBackend();
+  }, [syncAllFromBackend]);
 
   const availableCities = useMemo(() => {
     return Array.from(new Set(stops.map((stop) => stop.city))).sort();
@@ -156,10 +129,7 @@ export function useBabyStopsStore() {
       return [...matched].sort((a, b) => {
         const aRank = a.category === 'mother_room' ? 0 : 1;
         const bRank = b.category === 'mother_room' ? 0 : 1;
-        if (aRank !== bRank) {
-          return aRank - bRank;
-        }
-        return b.rating - a.rating;
+        return aRank !== bRank ? aRank - bRank : b.rating - a.rating;
       });
     }
     return matched;
@@ -228,24 +198,13 @@ export function useBabyStopsStore() {
     }
   }, []);
 
-  const createStop = useCallback((input: CreateStopInput): BabyStop => {
+  const createStop = useCallback((input: CreateStopInput): void => {
     const city = input.city.trim() || 'My Trip';
     const fallbackCoords = DEFAULT_CITY_COORDINATES[city] ?? [
       37.7749, -122.4194,
     ];
-    const jitter = () => (Math.random() - 0.5) * 0.018;
-    const latitude =
-      input.latitude != null && input.latitude !== 0
-        ? input.latitude
-        : fallbackCoords[0] + jitter();
-    const longitude =
-      input.longitude != null && input.longitude !== 0
-        ? input.longitude
-        : fallbackCoords[1] + jitter();
-
-    const today = new Date().toISOString().slice(0, 10);
-    const created: BabyStop = {
-      id: makeId('stop'),
+    const optimistic: BabyStop = {
+      id: makeLocalId('stop'),
       name: input.name.trim(),
       city,
       neighborhood: input.neighborhood.trim() || 'Central',
@@ -253,51 +212,50 @@ export function useBabyStopsStore() {
       summary: input.summary.trim() || 'Parent-recommended baby stop.',
       accessNotes:
         input.accessNotes.trim() ||
-        'Check main entrance signage for step-free and stroller access.',
+        'Check main entrance signage for step-free stroller access.',
       hours: input.hours.trim() || 'Check venue hours',
       ageRange: input.ageRange.trim() || '0-24 months',
-      latitude,
-      longitude,
+      latitude: input.latitude ?? fallbackCoords[0],
+      longitude: input.longitude ?? fallbackCoords[1],
       rating: 4.8,
       calmLevel: input.calmLevel,
       amenities: [...input.amenities],
-      tips: input.initialTip?.trim()
-        ? [
-            {
-              id: makeId('tip'),
-              author: 'You',
-              note: input.initialTip.trim(),
-              createdDate: today,
-              verifiedClean: true,
-            },
-          ]
-        : [],
+      tips: [],
       communityVerified: true,
       mapsUri: input.mapsUri,
     };
 
-    setStops((prev) => [created, ...prev]);
+    setStops((prev) => [optimistic, ...prev]);
     setSelectedCity(city);
     setSelectedCategory('all');
     setSearchQuery('');
     setRequiredAmenities([]);
     setUrgentCareOnly(false);
-    setSelectedStopId(created.id);
-    return created;
+    setSelectedStopId(optimistic.id);
+
+    void apiClient
+      .createStop(input)
+      .then((saved) => {
+        setStops((prev) =>
+          prev.map((s) => (s.id === optimistic.id ? saved : s)),
+        );
+        setSelectedStopId(saved.id);
+      })
+      .catch(() => {
+        // Optimistic entry remains visible in offline mode.
+      });
   }, []);
 
   const addParentTip = useCallback(
     (stopId: string, author: string, note: string, verifiedClean: boolean) => {
-      const cleanNote = note.trim();
-      if (!cleanNote) {
+      if (!note.trim()) {
         return;
       }
-      const today = new Date().toISOString().slice(0, 10);
-      const newTip = {
-        id: makeId('tip'),
+      const optimisticTip = {
+        id: makeLocalId('tip'),
         author: author.trim() || 'Fellow Parent',
-        note: cleanNote,
-        createdDate: today,
+        note: note.trim(),
+        createdDate: new Date().toISOString().slice(0, 10),
         verifiedClean,
       };
       setStops((prev) =>
@@ -306,48 +264,69 @@ export function useBabyStopsStore() {
             ? {
                 ...stop,
                 communityVerified: stop.communityVerified || verifiedClean,
-                tips: [newTip, ...stop.tips],
+                tips: [optimisticTip, ...stop.tips],
               }
             : stop,
         ),
       );
+
+      void apiClient
+        .addParentTip(stopId, author, note, verifiedClean)
+        .then((updated) => {
+          setStops((prev) =>
+            prev.map((stop) => (stop.id === updated.id ? updated : stop)),
+          );
+        })
+        .catch(() => {
+          // Keep optimistic tip.
+        });
     },
     [],
   );
 
-  const toggleStopInTrip = useCallback((stop: BabyStop) => {
-    setTripPlan((current) => {
-      const exists = current.stops.some((item) => item.stopId === stop.id);
-      if (exists) {
-        return {
-          ...current,
-          stops: current.stops.filter((item) => item.stopId !== stop.id),
-        };
-      }
-      const defaultSlot =
-        stop.category === 'mother_room'
-          ? 'Feeding & quiet break'
-          : stop.category === 'rest_stop'
-            ? 'Snack, high chair & change break'
-            : 'Stroller-smooth wake window';
-      const nextStop: PlannedStop = {
-        stopId: stop.id,
-        timeSlot: defaultSlot,
-        parentNote: '',
-        visited: false,
-      };
-      return {
-        ...current,
-        city: current.stops.length === 0 ? stop.city : current.city,
-        stops: [...current.stops, nextStop],
-      };
-    });
+  const persistPlan = useCallback((next: TripPlan) => {
+    setTripPlan(next);
+    void apiClient
+      .updateTripPlan(next)
+      .then((saved) => setTripPlan(saved))
+      .catch(() => {
+        // Keep optimistic plan.
+      });
   }, []);
 
-  const insertStopAt = useCallback((stop: BabyStop, insertIndex: number) => {
-    setTripPlan((current) => {
-      if (current.stops.some((item) => item.stopId === stop.id)) {
-        return current;
+  const toggleStopInTrip = useCallback(
+    (stop: BabyStop) => {
+      const exists = tripPlan.stops.some((item) => item.stopId === stop.id);
+      const nextStops: readonly PlannedStop[] = exists
+        ? tripPlan.stops.filter((item) => item.stopId !== stop.id)
+        : [
+            ...tripPlan.stops,
+            {
+              stopId: stop.id,
+              timeSlot:
+                stop.category === 'mother_room'
+                  ? 'Feeding & quiet break'
+                  : stop.category === 'rest_stop'
+                    ? 'Snack, high chair & change break'
+                    : 'Stroller-smooth wake window',
+              parentNote: '',
+              visited: false,
+            },
+          ];
+
+      persistPlan({
+        ...tripPlan,
+        city: tripPlan.stops.length === 0 ? stop.city : tripPlan.city,
+        stops: nextStops,
+      });
+    },
+    [tripPlan, persistPlan],
+  );
+
+  const insertStopAt = useCallback(
+    (stop: BabyStop, insertIndex: number) => {
+      if (tripPlan.stops.some((item) => item.stopId === stop.id)) {
+        return;
       }
       const item: PlannedStop = {
         stopId: stop.id,
@@ -358,20 +337,17 @@ export function useBabyStopsStore() {
         parentNote: stop.accessNotes,
         visited: false,
       };
-      return {
-        ...current,
+      persistPlan({
+        ...tripPlan,
         stops: [
-          ...current.stops.slice(0, insertIndex),
+          ...tripPlan.stops.slice(0, insertIndex),
           item,
-          ...current.stops.slice(insertIndex),
+          ...tripPlan.stops.slice(insertIndex),
         ],
-      };
-    });
-  }, []);
-
-  const updateTripPlan = useCallback((next: TripPlan) => {
-    setTripPlan(next);
-  }, []);
+      });
+    },
+    [tripPlan, persistPlan],
+  );
 
   const toggleChecklistItem = useCallback((itemId: string) => {
     setChecklist((prev) =>
@@ -379,29 +355,64 @@ export function useBabyStopsStore() {
         item.id === itemId ? {...item, checked: !item.checked} : item,
       ),
     );
+    void apiClient
+      .toggleChecklistItem(itemId)
+      .then((updated) => {
+        setChecklist((prev) =>
+          prev.map((item) => (item.id === updated.id ? updated : item)),
+        );
+      })
+      .catch(() => {
+        // Keep optimistic state.
+      });
   }, []);
 
   const addChecklistItem = useCallback(
     (label: string, category: ChecklistCategory, tip: string) => {
-      const cleanLabel = label.trim();
-      if (!cleanLabel) {
+      if (!label.trim()) {
         return;
       }
-      const created: ChecklistItem = {
-        id: makeId('chk'),
-        label: cleanLabel,
+      const optimistic: ChecklistItem = {
+        id: makeLocalId('chk'),
+        label: label.trim(),
         category,
         checked: false,
         tip: tip.trim(),
       };
-      setChecklist((prev) => [...prev, created]);
+      setChecklist((prev) => [...prev, optimistic]);
+      void apiClient
+        .addChecklistItem(label, category, tip)
+        .then((saved) => {
+          setChecklist((prev) =>
+            prev.map((item) => (item.id === optimistic.id ? saved : item)),
+          );
+        })
+        .catch(() => {
+          // Keep optimistic item.
+        });
     },
     [],
   );
 
   const deleteChecklistItem = useCallback((itemId: string) => {
     setChecklist((prev) => prev.filter((item) => item.id !== itemId));
+    void apiClient.deleteChecklistItem(itemId).catch(() => {
+      // Ignore offline delete error.
+    });
   }, []);
+
+  const applyApprovalSnapshot = useCallback(
+    (snapshot: {
+      readonly stops: readonly BabyStop[];
+      readonly plan: TripPlan;
+      readonly checklist: readonly ChecklistItem[];
+    }) => {
+      setStops(snapshot.stops);
+      setTripPlan(snapshot.plan);
+      setChecklist(snapshot.checklist);
+    },
+    [],
+  );
 
   return {
     stops,
@@ -424,7 +435,7 @@ export function useBabyStopsStore() {
     setSelectedStopId,
     selectedStop,
     tripPlan,
-    updateTripPlan,
+    updateTripPlan: persistPlan,
     plannedStopIds,
     plannedStopOrderMap,
     toggleStopInTrip,
@@ -436,5 +447,6 @@ export function useBabyStopsStore() {
     toggleChecklistItem,
     addChecklistItem,
     deleteChecklistItem,
+    applyApprovalSnapshot,
   };
 }

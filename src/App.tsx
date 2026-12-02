@@ -154,7 +154,7 @@ export function App() {
               plannedStopOrderMap={store.plannedStopOrderMap}
               onToggleTripStop={store.toggleStopInTrip}
               onAddParentTip={store.addParentTip}
-              onCreateStop={store.createStop}
+              onApprovalApplied={store.applyApprovalSnapshot}
             />
           )}
 

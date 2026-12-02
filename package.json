@@ -1,28 +1,52 @@
 {
   "name": "family-travel-app",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --port=3000 --host=0.0.0.0",
-    "build": "vite build",
-    "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "dev": "concurrently -n api,web -c teal,yellow \"npm run dev:server\" \"npm run dev:web\"",
+    "dev:server": "tsx watch --import ./server/instrumentation.ts server/index.ts",
+    "dev:web": "vite --port=3000 --host=0.0.0.0",
+    "build": "npm run build:web && npm run build:server",
+    "build:web": "vite build",
+    "build:server": "tsc -p tsconfig.server.json",
+    "start": "node --import ./dist-server/server/instrumentation.js ./dist-server/server/index.js",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
+    "test": "vitest run",
+    "eval": "tsx evals/runEvals.ts",
+    "verify:no-client-secrets": "node -e \"const fs=require('fs'),path=require('path');function walk(d){for(const f of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,f.name);if(f.isDirectory())walk(p);else if(/\\.(js|html|css)$/.test(f.name)){const c=fs.readFileSync(p,'utf8');if(/GEMINI_API_KEY|AIza[0-9A-Za-z_-]{30,}|@google\\/genai/.test(c)){console.error('Secret or SDK leaked into client bundle:',p);process.exit(1);}}}}walk('dist');console.log('Client bundle clean: zero API keys or GenAI SDK leaked.');\""
   },
   "dependencies": {
     "@google/genai": "^1.20.0",
+    "@opentelemetry/api": "^1.9.0",
+    "@opentelemetry/auto-instrumentations-node": "^0.58.0",
+    "@opentelemetry/exporter-trace-otlp-proto": "^0.200.0",
+    "@opentelemetry/resources": "^2.0.0",
+    "@opentelemetry/sdk-node": "^0.200.0",
+    "@opentelemetry/sdk-trace-base": "^2.0.0",
+    "@opentelemetry/semantic-conventions": "^1.32.0",
+    "better-sqlite3": "^11.9.1",
+    "express": "^5.1.0",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.1.0",
     "lucide-react": "^0.544.0",
     "react": "^19.1.1",
-    "react-dom": "^19.1.1"
+    "react-dom": "^19.1.1",
+    "zod": "^3.24.2"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.13",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/express": "^5.0.1",
     "@types/node": "^22.14.0",
     "@types/react": "^19.1.12",
     "@types/react-dom": "^19.1.9",
     "@vitejs/plugin-react": "^5.0.2",
+    "concurrently": "^9.1.2",
     "tailwindcss": "^4.1.13",
+    "tsx": "^4.19.3",
     "typescript": "~5.8.3",
-    "vite": "^6.3.6"
+    "vite": "^6.3.6",
+    "vitest": "^3.1.1"
   }
 }

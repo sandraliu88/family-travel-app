@@ -1,25 +1,58 @@
-# Family Travel App — Google AI Studio Edition
+# Family Travel App — Agentic Baby Travel Companion
 
-A mobile-first, one-handed baby travel companion built for **Google AI Studio Build** (React 19 + Vite + TypeScript + Tailwind CSS + `@google/genai`).
+A mobile-first, full-stack web application helping first-time parents travel calmly with a baby—focusing on verified **Mother Rooms**, **Rest & Snack Stops (high chairs & changing tables)**, and **Stroller-Smooth Baby Sights**.
 
-Tailored for first-time parents traveling with a baby who is **starting solids/snacks** and doing **stroller-first sightseeing**, with curated stops across **San Francisco**, **Tokyo**, and **London** plus live **Gemini + Google Maps grounding** for *any* destination.
+---
 
-## Open & Vibe-Code in Google AI Studio
+## Architecture Overview
 
-### Option 1 — Import from GitHub (Smoothest Round-Trip Sync)
-1. Push this folder to a new GitHub repository.
-2. Open [Google AI Studio](https://aistudio.google.com) -> **Build**.
-3. Click **`+`** -> **Import from GitHub** and select your repo.
-4. AI Studio automatically injects `GEMINI_API_KEY` so the **Find Anywhere (Gemini + Maps)** search works immediately in the live preview!
+| Pillar | Implementation | Key Files |
+| :--- | :--- | :--- |
+| **Tool & Interface Design** | 5 custom Gemini `FunctionDeclaration` tools (`search_baby_stops`, `analyze_itinerary_rhythm`, `propose_plan_update`, `audit_packing_readiness`, `remember_family_preference`) with multi-sentence docstrings, explicit JSON Schemas + runtime Zod validation, and structured guided errors (`errorCode`, `recoveryHint`, `validOptions`). | `server/tools/registry.ts`, `server/tools/toolTypes.ts` |
+| **Context & Memory** | Persistent SQLite database (`better-sqlite3`, WAL mode), semantic vector memory store (`text-embedding-004` + cosine similarity with deterministic offline fallback), rolling conversation history compaction, and non-blocking async memory extraction. | `server/db/database.ts`, `server/memory/vectorStore.ts`, `server/memory/memoryManager.ts` |
+| **Orchestration & Logic** | Multi-agent orchestration (**Intent Router** → **Care & Planner Specialist** / **Live Maps Scout** → **Synthesizer**), dynamic model routing (`fast`: `gemini-2.5-flash-lite`, `balanced`: `gemini-2.5-flash`, `reasoning`: `gemini-2.5-pro`) with automatic fallback, input/output security & pediatric medical-emergency guardrails, and **Human-in-the-Loop (HITL)** approval workflow. | `server/orchestrator/agentOrchestrator.ts`, `server/orchestrator/modelRouter.ts`, `server/guardrails/securityGuardrails.ts` |
+| **Observability & Tracing** | OpenTelemetry `NodeSDK` (OTLP HTTP + console exporter) with `gen_ai.*` and tool spans, structured JSON logging correlated with `traceId`/`spanId`, persistent Intent-vs-Outcome telemetry (`/api/observability/summary`), and centralized PII/secret redaction across logs, traces, and outputs. | `server/instrumentation.ts`, `server/observability/logger.ts`, `server/observability/telemetry.ts`, `server/observability/piiRedactor.ts` |
+| **Infrastructure & CI/CD** | Backend-only API key isolation (zero secrets or `@google/genai` in client JS bundle), `helmet` + rate limiting, Vitest unit/integration suite, automated Agent Eval suite (`npm run eval`), multi-stage `Dockerfile` + `docker-compose.yml` (with Jaeger UI), Terraform IaC for Cloud Run + Secret Manager, and GitHub Actions CI/CD. | `vite.config.ts`, `Dockerfile`, `docker-compose.yml`, `infra/terraform/`, `.github/workflows/ci.yml`, `tests/`, `evals/` |
 
-### Option 2 — Run Locally
+---
+
+## Quick Start (Local Development)
+
 ```bash
 npm install
-cp .env.example .env.local   # Add your GEMINI_API_KEY from https://aistudio.google.com/apikey
-npm run dev
+cp .env.example .env   # Add GEMINI_API_KEY (kept strictly backend-only)
+npm run dev            # Runs Express API (:8080) + Vite frontend (:3000) with /api proxy
 ```
 
-## Fun Prompts to Vibe-Code Next in AI Studio
-- *"Add a one-tap 'Last Fed / Next Snack' countdown bar at the top that suggests the nearest high-chair cafe or mother room when under 30 minutes remain."*
-- *"Add a 'Local Phrases' card on each city view showing 'Where is the nursing room?' and 'Do you have a high chair?' in large text for Tokyo (Japanese) and Paris (French)."*
-- *"Add a 'Share Day Plan' button on the Trip Planner that copies a clean emoji-free text itinerary I can send to my partner over WhatsApp or Messages."*
+### Tests, Evals & Security Verification
+
+```bash
+npm run typecheck                 # Strict TypeScript checks (frontend + backend)
+npm test                          # Vitest unit & integration suites
+npm run eval                      # Automated Agent Evaluation suite (deterministic CI mode)
+npm run build                     # Builds Vite client (dist/) + compiled Node server (dist-server/)
+npm run verify:no-client-secrets  # Verifies zero API keys or GenAI SDK leaked into dist/
+```
+
+To run the evaluation suite against live Gemini models:
+```bash
+EVAL_LIVE_LLM=true GEMINI_API_KEY=your_key npm run eval
+```
+
+### Run with Docker + Jaeger Trace Viewer
+
+```bash
+docker compose up --build
+# App:       http://localhost:8080
+# Jaeger UI: http://localhost:16686
+```
+
+### Deploy with Terraform (Google Cloud Run + Secret Manager)
+
+```bash
+cd infra/terraform
+terraform init
+terraform plan \
+  -var="project_id=YOUR_GCP_PROJECT" \
+  -var="container_image=us-central1-docker.pkg.dev/YOUR_GCP_PROJECT/apps/family-travel-app:latest"
+```

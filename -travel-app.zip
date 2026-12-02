@@ -1,0 +1,3 @@
+# Google AI Studio automatically provides GEMINI_API_KEY inside Build mode.
+# When running locally, copy this file to .env.local and add your key from https://aistudio.google.com/apikey
+GEMINI_API_KEY=

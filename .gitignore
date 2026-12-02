@@ -1,6 +1,12 @@
 node_modules
 dist
+dist-server
+data/*.db
+data/*.db-shm
+data/*.db-wal
 .env
 .env.local
 *.local
 .DS_Store
+infra/terraform/.terraform
+infra/terraform/*.tfstate*

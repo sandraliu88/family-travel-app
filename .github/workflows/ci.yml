@@ -1,0 +1,74 @@
+name: CI — Build, Test, Eval, Security & IaC
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-eval-build:
+    name: Typecheck, Unit Tests, Evals & Client Secret Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Typecheck frontend and backend
+        run: npm run typecheck
+
+      - name: Run Vitest unit & integration test suite
+        run: npm test
+
+      - name: Run automated Agent Evaluation suite (deterministic CI mode)
+        run: npm run eval
+        env:
+          EVAL_LIVE_LLM: "false"
+
+      - name: Build production frontend & server
+        run: npm run build
+
+      - name: Verify zero API keys or GenAI SDK leaked into browser bundle
+        run: npm run verify:no-client-secrets
+
+  docker-build:
+    name: Verify Multi-Stage Docker Image
+    runs-on: ubuntu-latest
+    needs: test-eval-build
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build container image
+        run: docker build -t family-travel-app:ci .
+
+  terraform-validate:
+    name: Validate Terraform IaC
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: Terraform Format Check
+        working-directory: infra/terraform
+        run: terraform fmt -check -recursive
+
+      - name: Terraform Init & Validate
+        working-directory: infra/terraform
+        run: |
+          terraform init -backend=false
+          terraform validate

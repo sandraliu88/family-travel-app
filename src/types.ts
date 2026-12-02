@@ -1,98 +1,35 @@
-export type StopCategory = 'mother_room' | 'rest_stop' | 'baby_sight';
+import type {
+  Amenity,
+  BabyStop,
+  CalmLevel,
+  ChecklistCategory,
+  StopCategory,
+} from '../shared/types';
 
-export type Amenity =
-  | 'nursing_room'
-  | 'changing_table'
-  | 'stroller_accessible'
-  | 'elevator'
-  | 'high_chair'
-  | 'baby_cafe'
-  | 'hot_water'
-  | 'bottle_warmer'
-  | 'quiet_space'
-  | 'comfy_seating'
-  | 'sink'
-  | 'privacy_lock'
-  | 'partner_friendly'
-  | 'free_entry';
-
-export type CalmLevel = 'quiet' | 'moderate' | 'lively';
-
-export type ChecklistCategory =
-  | 'diaper_bag'
-  | 'solids_feeding'
-  | 'stroller_sleep'
-  | 'transit';
-
-export type AppTab = 'explore' | 'planner' | 'checklist' | 'add';
-
-export interface ParentTip {
-  readonly id: string;
-  readonly author: string;
-  readonly note: string;
-  readonly createdDate: string;
-  readonly verifiedClean: boolean;
-}
-
-export interface BabyStop {
-  readonly id: string;
-  readonly name: string;
-  readonly city: string;
-  readonly neighborhood: string;
-  readonly category: StopCategory;
-  readonly summary: string;
-  readonly accessNotes: string;
-  readonly hours: string;
-  readonly ageRange: string;
-  readonly latitude: number;
-  readonly longitude: number;
-  readonly rating: number;
-  readonly calmLevel: CalmLevel;
-  readonly amenities: readonly Amenity[];
-  readonly tips: readonly ParentTip[];
-  readonly communityVerified: boolean;
-  readonly mapsUri?: string;
-}
-
-export interface CreateStopInput {
-  readonly name: string;
-  readonly city: string;
-  readonly neighborhood: string;
-  readonly category: StopCategory;
-  readonly summary: string;
-  readonly accessNotes: string;
-  readonly hours: string;
-  readonly ageRange: string;
-  readonly latitude?: number;
-  readonly longitude?: number;
-  readonly calmLevel: CalmLevel;
-  readonly amenities: readonly Amenity[];
-  readonly initialTip?: string;
-  readonly mapsUri?: string;
-}
-
-export interface PlannedStop {
-  readonly stopId: string;
-  readonly timeSlot: string;
-  readonly parentNote: string;
-  readonly visited: boolean;
-}
-
-export interface TripPlan {
-  readonly city: string;
-  readonly tripTitle: string;
-  readonly babyAgeMonths: number;
-  readonly feedingIntervalHours: number;
-  readonly stops: readonly PlannedStop[];
-}
-
-export interface ChecklistItem {
-  readonly id: string;
-  readonly label: string;
-  readonly category: ChecklistCategory;
-  readonly checked: boolean;
-  readonly tip: string;
-}
+export type {
+  AgentChatRequest,
+  AgentChatResponse,
+  AgentIntent,
+  Amenity,
+  AppTab,
+  ApprovalStatus,
+  BabyStop,
+  CalmLevel,
+  ChecklistCategory,
+  ChecklistItem,
+  CreateStopInput,
+  FamilyMemory,
+  GroundedMapPlace,
+  ModelTier,
+  ObservabilitySummary,
+  ParentTip,
+  PendingApproval,
+  PendingApprovalType,
+  PlannedStop,
+  RoutedAgent,
+  StopCategory,
+  TripPlan,
+} from '../shared/types';
 
 export interface CategoryMeta {
   readonly label: string;
