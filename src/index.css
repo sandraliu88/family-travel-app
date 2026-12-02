@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+:root {
+  --surface: #faf8f4;
+  --surface-low: #f4f0e8;
+  --surface-mid: #eee9de;
+  --surface-card: #ffffff;
+  --ink: #1b2421;
+  --ink-muted: #4f5c57;
+  --border: #d8d2c6;
+
+  --primary: #2a6b62;
+  --primary-soft: #d2efe9;
+  --primary-deep: #0c3b35;
+
+  --cat-mother-bg: #fce6df;
+  --cat-mother-fg: #8c3518;
+  --cat-mother-accent: #c05632;
+
+  --cat-rest-bg: #d9efe9;
+  --cat-rest-fg: #134a41;
+  --cat-rest-accent: #2a6b62;
+
+  --cat-sight-bg: #f6ebd1;
+  --cat-sight-fg: #6b490c;
+  --cat-sight-accent: #a67417;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--surface);
+  color: var(--ink);
+  font-family: 'Google Sans Flex', system-ui, -apple-system, sans-serif;
+  font-variant-ligatures: no-contextual;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.font-mono-code {
+  font-family: 'Google Sans Code', ui-monospace, monospace;
+}
+
+/* Hide horizontal scrollbar on thumb-scrollable chip rails */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Safe area padding for iOS/Android bottom thumb navigation */
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}

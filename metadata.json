@@ -1,0 +1,7 @@
+{
+  "name": "Family Travel App — Calm Travel with Baby",
+  "description": "Mobile-first baby travel companion for first-time parents: verified mother rooms, quiet rest stops, stroller-smooth sights, high-chair friendly cafes, Gemini + Google Maps live care discovery, baby-paced trip planner, and solids & stroller packing checklist.",
+  "requestFramePermissions": [
+    "geolocation"
+  ]
+}
